@@ -319,19 +319,30 @@ with (
         def assert_theme(expected):
             if not desktop:
                 # Actual native window pixels, not just the saved preference.
-                color = run(
-                    "magick",
-                    "import",
-                    "-window",
-                    window,
-                    "-crop",
-                    "1x1+1430+880",
-                    "-depth",
-                    "8",
-                    "-format",
-                    "%[hex:p{0,0}]",
-                    "info:",
-                )
+                # Frames arrive late under Xvfb: a closing dialog's backdrop lingers
+                # on slow runners, and a new window may not present its first frame
+                # until an input event. Wait for the frame, waking the window with a
+                # net-zero pointer nudge instead of sampling once after a fixed delay.
+                deadline = time.monotonic() + 10
+                while True:
+                    color = run(
+                        "magick",
+                        "import",
+                        "-window",
+                        window,
+                        "-crop",
+                        "1x1+1430+880",
+                        "-depth",
+                        "8",
+                        "-format",
+                        "%[hex:p{0,0}]",
+                        "info:",
+                    )
+                    if color[:6].lower() == expected or time.monotonic() >= deadline:
+                        break
+                    run("xdotool", "mousemove_relative", "--", "1", "0")
+                    run("xdotool", "mousemove_relative", "--", "-1", "0")
+                    time.sleep(0.2)
                 assert color[:6].lower() == expected, f"Theme background: {color}"
 
         assert_theme("282828")
